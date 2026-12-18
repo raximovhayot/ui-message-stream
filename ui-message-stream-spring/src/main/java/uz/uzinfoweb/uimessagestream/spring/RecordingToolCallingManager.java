@@ -8,6 +8,9 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallConfirmationRequiredException;
+import org.springframework.ai.model.tool.ToolCallDecision;
+import org.springframework.ai.model.tool.ToolCallDecisions;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.model.tool.ToolExecutionResult;
@@ -190,6 +193,14 @@ public final class RecordingToolCallingManager implements ToolCallingManager {
         ToolExecutionResult result;
         try {
             result = delegate.executeToolCalls(prompt, chatResponse);
+        } catch (ToolCallConfirmationRequiredException e) {
+            // Spring AI paused the turn: a call needs a person's confirmation, so nothing in this
+            // reply ran. Mark every call of the reply as waiting rather than failed, and let the
+            // pause reach the tool-calling advisor, which returns the reply to the application.
+            for (String id : callIds) {
+                sink.toolApprovalRequest(newApprovalId(), id);
+            }
+            throw e;
         } catch (RuntimeException e) {
             // A tool threw (the app opted into a throwing ToolExecutionExceptionProcessor): surface a
             // per-call tool-output-error for each in-flight call before the failure propagates upstream.
@@ -200,19 +211,69 @@ public final class RecordingToolCallingManager implements ToolCallingManager {
             throw e;
         }
 
-        // conversationHistory() is the FULL history; emit outputs only for this turn's call ids so a
-        // multi-turn conversation does not re-emit prior tool responses.
-        if (result != null && !callIds.isEmpty()) {
-            for (Message message : result.conversationHistory()) {
-                if (message instanceof ToolResponseMessage toolResponseMessage) {
-                    for (ToolResponseMessage.ToolResponse response : toolResponseMessage.getResponses()) {
-                        if (response.id() != null && callIds.contains(response.id())) {
-                            sink.toolOutputAvailable(response.id(), parse(response.responseData()), dynamic);
-                        }
+        emitOutputs(sink, result, callIds);
+        return result;
+    }
+
+    /**
+     * conversationHistory() is the FULL history; emit outputs only for this turn's call ids so a
+     * multi-turn conversation does not re-emit prior tool responses.
+     */
+    private void emitOutputs(SerializedPartSink sink, ToolExecutionResult result, Set<String> callIds) {
+        if (result == null || callIds.isEmpty()) {
+            return;
+        }
+        for (Message message : result.conversationHistory()) {
+            if (message instanceof ToolResponseMessage toolResponseMessage) {
+                for (ToolResponseMessage.ToolResponse response : toolResponseMessage.getResponses()) {
+                    if (response.id() != null && callIds.contains(response.id())) {
+                        sink.toolOutputAvailable(response.id(), parse(response.responseData()), dynamic);
                     }
                 }
             }
         }
+    }
+
+    /**
+     * Resumes a reply that Spring AI paused for confirmation (Spring AI 2.1+). The resumed calls
+     * belong to a new UI message, so their input is emitted again before their outcome: an allowed
+     * call gets {@code tool-output-available} (or {@code tool-output-error} if it throws), a denied
+     * one {@code tool-output-denied}.
+     */
+    @Override
+    public ToolExecutionResult executeToolCalls(Prompt prompt, ChatResponse chatResponse,
+                                                ToolCallDecisions decisions) {
+        SerializedPartSink sink = sinkFrom(prompt);
+        if (sink == null) {
+            return delegate.executeToolCalls(prompt, chatResponse, decisions);
+        }
+
+        List<AssistantMessage.ToolCall> calls = toolCalls(chatResponse);
+        for (AssistantMessage.ToolCall call : calls) {
+            sink.toolInputAvailable(call.id(), call.name(), parse(call.arguments()), dynamic);
+        }
+
+        Set<String> allowedIds = new LinkedHashSet<>();
+        for (AssistantMessage.ToolCall call : calls) {
+            ToolCallDecision decision = decisions.decisionOn(call.id());
+            if (decision != null && !decision.allowed()) {
+                sink.toolOutputDenied(call.id());
+            } else {
+                allowedIds.add(call.id());
+            }
+        }
+
+        ToolExecutionResult result;
+        try {
+            result = delegate.executeToolCalls(prompt, chatResponse, decisions);
+        } catch (RuntimeException e) {
+            String errorText = errorMessages.resolve(e);
+            for (String id : allowedIds) {
+                sink.toolOutputError(id, errorText, dynamic);
+            }
+            throw e;
+        }
+        emitOutputs(sink, result, allowedIds);
         return result;
     }
 

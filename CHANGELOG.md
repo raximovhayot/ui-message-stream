@@ -6,6 +6,25 @@ All notable changes to **ui-message-stream** are documented here. The format is 
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-18
+
+Spring AI 2.1 compatibility release.
+
+### Changed
+
+- Built against Spring Boot `4.2.0` and Spring AI `2.1.0` (Spring AI 2.1 requires Boot 4.2).
+
+### Added
+
+- **Spring AI tool call confirmation support in `RecordingToolCallingManager`.** When Spring AI pauses
+  a reply because a call needs a person's confirmation (`ToolCallConfirmationRequiredException`),
+  the manager now marks every call of that reply with `tool-approval-request` instead of
+  `tool-output-error`, then lets the pause reach the `ToolCallingAdvisor`.
+- **`executeToolCalls(Prompt, ChatResponse, ToolCallDecisions)`** is now delegated (it previously fell
+  back to Spring AI's default, which throws `UnsupportedOperationException`). Resuming a paused reply
+  emits the calls' input again, then `tool-output-available` for allowed calls (or
+  `tool-output-error` if one throws) and `tool-output-denied` for denied ones.
+
 ## [0.4.2] - 2026-07-21
 
 Behavioral bug-fix release for the advisor-owned tool loop.
