@@ -10,6 +10,9 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallConfirmationRequiredException;
+import org.springframework.ai.model.tool.ToolCallDecision;
+import org.springframework.ai.model.tool.ToolCallDecisions;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.model.tool.ToolExecutionResult;
@@ -148,6 +151,90 @@ class RecordingToolCallingManagerTest {
         UiMessagePart.ToolOutputError err =
                 (UiMessagePart.ToolOutputError) parts.get(indexOfType(parts, "tool-output-error"));
         assertThat(err.errorText()).isEqualTo("kaboom");
+    }
+
+    @Test
+    @DisplayName("a Spring AI confirmation pause marks the calls as waiting for approval, not failed, and rethrows")
+    void confirmationPauseMarksCallsAwaitingApproval() {
+        List<UiMessagePart> parts = new ArrayList<>();
+        SerializedPartSink sink = new SerializedPartSink();
+        sink.bind(new UiMessageStreamWriter(parts::add));
+        ToolCallingManager pausing = new ToolCallingManager() {
+            @Override
+            public List<ToolDefinition> resolveToolDefinitions(ToolCallingChatOptions chatOptions) {
+                return List.of();
+            }
+
+            @Override
+            public ToolExecutionResult executeToolCalls(Prompt prompt, ChatResponse chatResponse) {
+                throw new ToolCallConfirmationRequiredException(List.of("call_1"));
+            }
+        };
+
+        assertThatThrownBy(() -> new RecordingToolCallingManager(pausing)
+                .executeToolCalls(promptWithSink(sink), chatResponseWithToolCall("call_1", "deleteQuiz", "{}")))
+                .isInstanceOf(ToolCallConfirmationRequiredException.class);
+
+        assertThat(parts).extracting(UiMessagePart::type)
+                .containsSubsequence("tool-input-available", "tool-approval-request")
+                .doesNotContain("tool-output-error");
+        UiMessagePart.ToolApprovalRequest request =
+                (UiMessagePart.ToolApprovalRequest) parts.get(indexOfType(parts, "tool-approval-request"));
+        assertThat(request.toolCallId()).isEqualTo("call_1");
+    }
+
+    @Test
+    @DisplayName("resuming with decisions emits input again, then output for an allowed call")
+    void resumeAllowedCallEmitsInputThenOutput() {
+        List<UiMessagePart> parts = new ArrayList<>();
+        SerializedPartSink sink = new SerializedPartSink();
+        sink.bind(new UiMessageStreamWriter(parts::add));
+        ToolCallingManager delegate = resumingDelegate(toolResponse("call_1", "deleteQuiz", "{\"deleted\":true}"));
+
+        new RecordingToolCallingManager(delegate).executeToolCalls(promptWithSink(sink),
+                chatResponseWithToolCall("call_1", "deleteQuiz", "{}"),
+                ToolCallDecisions.of(ToolCallDecision.allow("call_1")));
+
+        assertThat(parts).extracting(UiMessagePart::type)
+                .containsSubsequence("tool-input-available", "tool-output-available")
+                .doesNotContain("tool-output-denied");
+    }
+
+    @Test
+    @DisplayName("resuming with a denial emits tool-output-denied and no output")
+    void resumeDeniedCallEmitsDenied() {
+        List<UiMessagePart> parts = new ArrayList<>();
+        SerializedPartSink sink = new SerializedPartSink();
+        sink.bind(new UiMessageStreamWriter(parts::add));
+        ToolCallingManager delegate = resumingDelegate(toolResponse("call_1", "deleteQuiz", "denied"));
+
+        new RecordingToolCallingManager(delegate).executeToolCalls(promptWithSink(sink),
+                chatResponseWithToolCall("call_1", "deleteQuiz", "{}"),
+                ToolCallDecisions.of(ToolCallDecision.deny("call_1")));
+
+        assertThat(parts).extracting(UiMessagePart::type)
+                .containsSubsequence("tool-input-available", "tool-output-denied")
+                .doesNotContain("tool-output-available");
+    }
+
+    private static ToolCallingManager resumingDelegate(ToolResponseMessage toolResponse) {
+        return new ToolCallingManager() {
+            @Override
+            public List<ToolDefinition> resolveToolDefinitions(ToolCallingChatOptions chatOptions) {
+                return List.of();
+            }
+
+            @Override
+            public ToolExecutionResult executeToolCalls(Prompt prompt, ChatResponse chatResponse) {
+                throw new AssertionError("resume must use the decisions overload");
+            }
+
+            @Override
+            public ToolExecutionResult executeToolCalls(Prompt prompt, ChatResponse chatResponse,
+                                                        ToolCallDecisions decisions) {
+                return () -> List.<Message>of(toolResponse);
+            }
+        };
     }
 
     private static ToolCallingManager throwingDelegate(String message) {

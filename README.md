@@ -55,7 +55,7 @@ Spring AI backend to a `useChat` frontend.
 | `ui-message-stream-spring-boot-starter` | core + spring | `@AutoConfiguration` exposing the default `ResponseMapper` and, when enabled, the custom tool advisor plus a `ChatClientBuilderCustomizer`. |
 | `ui-message-stream-demo` *(not published)* | starter | Runnable showcase app — see below. |
 
-Built against Spring Boot 4.1.0 (Spring Framework 7) and Spring AI 2.0.0, Java 25.
+Built against Spring Boot 4.2.0 (Spring Framework 7) and Spring AI 2.1.0, Java 25.
 
 ## Try it: the demo app
 
@@ -171,6 +171,11 @@ sequence providers require: `user → assistant(functionCall) → tool(functionR
 contiguous, or Gemini/OpenAI-style APIs reject the post-tool call with a 400. Disable it (property
 `=false`, or builder `conversationHistory(false)`) only if a chat-memory advisor *inside* the tool
 loop re-injects the history itself.
+
+Spring AI 2.1 tool call confirmation works through the same manager (since `0.5.0`): when Spring AI
+pauses a reply for a person's confirmation, its calls are marked `tool-approval-request` (not
+`tool-output-error`), and resuming with `ToolCallingManager.executeToolCalls(prompt, reply, decisions)`
+emits each call's input again followed by `tool-output-available` or `tool-output-denied`.
 
 The idiomatic way to publish the sink is the `UiMessageStreamAdvisor` (a Spring AI `StreamAdvisor`):
 
