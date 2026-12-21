@@ -6,12 +6,16 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * One frame of the AI SDK v6 <em>UI Message Stream</em> protocol.
+ * One frame of the AI SDK v7 <em>UI Message Stream</em> protocol.
  *
- * <p>This is a closed (sealed) set of records — exactly one per wire {@code type} described at
+ * <p>This is a closed (sealed) set of records — one per wire {@code type} described at
  * <a href="https://ai-sdk.dev/docs/ai-sdk-ui/stream-protocol">ai-sdk.dev/docs/ai-sdk-ui/stream-protocol</a>
- * and matching the chunk union in {@code vercel/ai} at tag {@code ai@6.0.197}
- * ({@code packages/ai/src/ui-message-stream/ui-message-chunks.ts}). Each record knows its wire
+ * and matching the chunk union in {@code vercel/ai} at tag {@code ai@7.1.17}
+ * ({@code packages/ai/src/ui-message-stream/ui-message-chunks.ts}); the experimental
+ * {@code steering-message} and the {@code reset-step} chunk are not modelled and go through
+ * {@link RawPart}. Every part shared with v6 keeps its v6 wire form, so a v6 client keeps working as
+ * long as none of the v7-only parts ({@link ToolApprovalResponse}, {@link ReasoningFilePart},
+ * {@link CustomPart}) is sent to it. Each record knows its wire
  * {@link #type()} and renders its remaining fields, in order, via {@link #body()}.
  * {@link PartSerializer} turns a part into compact JSON with {@code "type"} first and {@code null}
  * fields omitted.
@@ -32,8 +36,10 @@ public sealed interface UiMessagePart
                 UiMessagePart.ToolInputStart, UiMessagePart.ToolInputDelta,
                 UiMessagePart.ToolInputAvailable, UiMessagePart.ToolInputError,
                 UiMessagePart.ToolOutputAvailable, UiMessagePart.ToolOutputError,
-                UiMessagePart.ToolApprovalRequest, UiMessagePart.ToolOutputDenied,
+                UiMessagePart.ToolApprovalRequest, UiMessagePart.ToolApprovalResponse,
+                UiMessagePart.ToolOutputDenied,
                 UiMessagePart.SourceUrl, UiMessagePart.SourceDocument, UiMessagePart.FilePart,
+                UiMessagePart.ReasoningFilePart, UiMessagePart.CustomPart,
                 UiMessagePart.DataPart, UiMessagePart.ErrorPart, UiMessagePart.MessageMetadata,
                 UiMessagePart.FinishStep, UiMessagePart.Finish, UiMessagePart.Abort,
                 UiMessagePart.RawPart {
@@ -232,10 +238,44 @@ public sealed interface UiMessagePart
 
     // --- Tool approval (human-in-the-loop) --------------------------------------------------
 
-    /** {@code {"type":"tool-approval-request","approvalId":"...","toolCallId":"..."}} — pauses for user approval. */
-    record ToolApprovalRequest(String approvalId, String toolCallId) implements UiMessagePart {
+    /**
+     * {@code {"type":"tool-approval-request","approvalId":"...","toolCallId":"...","reason":"...","isAutomatic":...}}
+     * — pauses for user approval. {@code reason} (why approval is needed) and {@code isAutomatic} (the
+     * decision is made by policy, not by a person) were added in v7.
+     */
+    record ToolApprovalRequest(String approvalId, String toolCallId, String reason, Boolean isAutomatic)
+            implements UiMessagePart {
+        public ToolApprovalRequest(String approvalId, String toolCallId) {
+            this(approvalId, toolCallId, null, null);
+        }
         public String type() { return "tool-approval-request"; }
-        public Map<String, Object> body() { return fields("approvalId", approvalId, "toolCallId", toolCallId); }
+        public Map<String, Object> body() {
+            return fields("approvalId", approvalId, "toolCallId", toolCallId,
+                    "reason", reason, "isAutomatic", isAutomatic);
+        }
+    }
+
+    /**
+     * {@code {"type":"tool-approval-response","approvalId":"...","approved":...,"reason":"...","providerExecuted":...,"providerMetadata":...}}
+     * — records the decision on an earlier request (v7 only).
+     *
+     * <p>The client looks the approval up by {@code approvalId} in the message being streamed and fails
+     * the stream when it is not there, so the matching {@link ToolApprovalRequest} must have been sent
+     * in the same message.
+     */
+    record ToolApprovalResponse(String approvalId, boolean approved, String reason, Boolean providerExecuted,
+                                Object providerMetadata) implements UiMessagePart {
+        public ToolApprovalResponse {
+            Objects.requireNonNull(approvalId, "tool-approval-response approvalId");
+        }
+        public ToolApprovalResponse(String approvalId, boolean approved) {
+            this(approvalId, approved, null, null, null);
+        }
+        public String type() { return "tool-approval-response"; }
+        public Map<String, Object> body() {
+            return fields("approvalId", approvalId, "approved", approved, "reason", reason,
+                    "providerExecuted", providerExecuted, "providerMetadata", providerMetadata);
+        }
     }
 
     /** {@code {"type":"tool-output-denied","toolCallId":"..."}} — the user denied this tool call. */
@@ -271,13 +311,59 @@ public sealed interface UiMessagePart
         }
     }
 
-    /** {@code {"type":"file","url":"...","mediaType":"...","providerMetadata":...}} */
-    record FilePart(String url, String mediaType, Object providerMetadata) implements UiMessagePart {
-        public FilePart(String url, String mediaType) { this(url, mediaType, null); }
+    /**
+     * {@code {"type":"file","filename":"...","url":"...","mediaType":"...","providerMetadata":...}} — any
+     * generated file, images included (there is no separate image part). In v7 {@code mediaType} may be a
+     * full type ({@code image/png}) or only the top-level segment ({@code image}); {@code filename} was
+     * added in v7.
+     */
+    record FilePart(String url, String mediaType, Object providerMetadata, String filename)
+            implements UiMessagePart {
+        public FilePart(String url, String mediaType) { this(url, mediaType, null, null); }
+        public FilePart(String url, String mediaType, Object providerMetadata) {
+            this(url, mediaType, providerMetadata, null);
+        }
         public String type() { return "file"; }
+        public Map<String, Object> body() {
+            return fields("filename", filename, "url", url, "mediaType", mediaType,
+                    "providerMetadata", providerMetadata);
+        }
+    }
+
+    /**
+     * {@code {"type":"reasoning-file","url":"...","mediaType":"...","providerMetadata":...}} — a file the
+     * model produced while reasoning (v7 only).
+     */
+    record ReasoningFilePart(String url, String mediaType, Object providerMetadata) implements UiMessagePart {
+        public ReasoningFilePart {
+            Objects.requireNonNull(url, "reasoning-file url");
+            Objects.requireNonNull(mediaType, "reasoning-file mediaType");
+        }
+        public ReasoningFilePart(String url, String mediaType) { this(url, mediaType, null); }
+        public String type() { return "reasoning-file"; }
         public Map<String, Object> body() {
             return fields("url", url, "mediaType", mediaType, "providerMetadata", providerMetadata);
         }
+    }
+
+    // --- Provider-specific content ----------------------------------------------------------
+
+    /**
+     * {@code {"type":"custom","kind":"<provider>.<provider-type>","providerMetadata":...}} —
+     * provider-specific content (v7 only). Application data belongs in {@link DataPart} instead.
+     */
+    record CustomPart(String kind, Object providerMetadata) implements UiMessagePart {
+        public CustomPart {
+            Objects.requireNonNull(kind, "custom part kind");
+            int dot = kind.indexOf('.');
+            if (dot <= 0 || dot == kind.length() - 1) {
+                throw new IllegalArgumentException(
+                        "custom part kind must look like \"<provider>.<provider-type>\": " + kind);
+            }
+        }
+        public CustomPart(String kind) { this(kind, null); }
+        public String type() { return "custom"; }
+        public Map<String, Object> body() { return fields("kind", kind, "providerMetadata", providerMetadata); }
     }
 
     // --- Generic application data -----------------------------------------------------------
@@ -349,12 +435,12 @@ public sealed interface UiMessagePart
 
     /**
      * An arbitrary chunk with an explicit wire {@code type} and field map — the forward-compatibility
-     * valve for chunk types the protocol adds faster than this library models them (e.g. the v7-only
-     * {@code tool-approval-response} / {@code reasoning-file} / {@code custom} chunks). The body is
+     * valve for chunk types the protocol adds faster than this library models them (e.g.
+     * {@code reset-step} or the experimental {@code steering-message}). The body is
      * copied in iteration order with {@code null} values dropped, matching every other part.
      *
-     * <p><b>Caution:</b> the v6 client validates chunks with strict schemas, so a v6 {@code useChat}
-     * client rejects unknown chunk types — only emit raw types the connected client actually accepts.
+     * <p><b>Caution:</b> the client validates chunks against its own version's schemas, so {@code useChat}
+     * rejects unknown chunk types — only emit raw types the connected client actually accepts.
      *
      * <p>A raw part whose {@code type} is one of the six text/reasoning lifecycle types is still
      * rejected by {@link UiMessageStreamWriter#part}, so the escape hatch cannot corrupt the

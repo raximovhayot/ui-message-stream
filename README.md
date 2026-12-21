@@ -1,36 +1,37 @@
 # ui-message-stream
 
 A small, **app-agnostic** Java library that streams the
-[AI SDK v6 *UI Message Stream* protocol](https://ai-sdk.dev/docs/ai-sdk-ui/stream-protocol) from a
+[AI SDK v7 *UI Message Stream* protocol](https://ai-sdk.dev/docs/ai-sdk-ui/stream-protocol) from a
 Spring AI backend to a `useChat` frontend.
 
 > Not affiliated with Vercel. This implements the open wire protocol; "AI SDK" / "Vercel" are
 > referenced only to describe compatibility.
 
-## The protocol (v6)
+## The protocol (v7)
 
 - **Transport:** Server-Sent Events. Each frame is `data:<compact-json>\n\n`; the stream ends with
   the literal `data: [DONE]`.
 - **Required response headers:** `Content-Type: text/event-stream` and
-  `x-vercel-ai-ui-message-stream: v1` (the value is `v1` even though the SDK itself is v6).
+  `x-vercel-ai-ui-message-stream: v1` (the value is `v1` even though the SDK itself is v7).
 - **Frames** (`type` first, `null` fields omitted, compact one-line JSON):
   - `start` (`messageId`), `start-step`
   - `text-start` / `text-delta` / `text-end` (each with a stable `id`)
   - `reasoning-start` / `reasoning-delta` / `reasoning-end`
   - `tool-input-start`, `tool-input-delta`, `tool-input-available`, `tool-input-error`
   - `tool-output-available`, `tool-output-error`
-  - `tool-approval-request`, `tool-output-denied` — human-in-the-loop approval
-  - `source-url`, `source-document`, `file`
+  - `tool-approval-request`, `tool-approval-response`, `tool-output-denied` — human-in-the-loop approval
+  - `source-url`, `source-document`, `file` (images too), `reasoning-file`
+  - `custom` — provider-specific content (`kind`: `<provider>.<provider-type>`)
   - `data-<name>` — generic application data; optional `id` reconciles/updates the part in place
   - `message-metadata`, `error` (`errorText`)
   - `finish-step`, `finish`, `abort`
 - **Optional fields** — `providerMetadata`, `toolMetadata`, `providerExecuted`, `dynamic`, `title`,
-  `preliminary`, `filename`, `transient`, `reason` (on `abort`), `finishReason`/`messageMetadata` are
+  `preliminary`, `filename`, `transient`, `reason` (on `abort` and approvals), `isAutomatic`, `finishReason`/`messageMetadata` are
   emitted when set and omitted when not.
   Tool parts default to `dynamic:true` (rendered via the client's generic `dynamic-tool` path).
-  Validated against `ai@6.0.197`; pin `ai@^6.0.0` (covers all `6.0.x`). The v7-only chunks
-  (`tool-approval-response`, `reasoning-file`, `custom`) are intentionally not modelled — the v6
-  client validates with strict schemas and rejects unknown chunk types.
+  Validated against `ai@7.1.17`; pin `ai@^7.0.0`. A v6 client also works as long as you never emit the
+  v7-only chunks (`tool-approval-response`, `reasoning-file`, `custom`): it rejects unknown chunk
+  types. The library itself emits none of them on its own.
 - **Forward compatibility** — `UiMessagePart.RawPart(type, body)` emits a chunk type the sealed union
   does not model (it still cannot bypass the writer's text-block lifecycle). Only emit raw types the
   connected client accepts.

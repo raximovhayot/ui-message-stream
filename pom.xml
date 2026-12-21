@@ -20,12 +20,12 @@
 
     <groupId>uz.uzinfoweb</groupId>
     <artifactId>ui-message-stream-parent</artifactId>
-    <version>0.5.0</version>
+    <version>0.6.0</version>
     <packaging>pom</packaging>
 
     <name>UI Message Stream :: Parent</name>
     <description>
-        App-agnostic Java implementation of the AI SDK v6 "UI Message Stream" wire protocol.
+        App-agnostic Java implementation of the AI SDK v7 "UI Message Stream" wire protocol.
         Not affiliated with Vercel; implements the open protocol described at
         https://ai-sdk.dev/docs/ai-sdk-ui/stream-protocol
     </description>

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 @DisplayName("PartSerializer")
@@ -136,6 +137,36 @@ class PartSerializerTest {
                 Map.of("group", "weather"), null, null)))
                 .isEqualTo("{\"type\":\"tool-output-available\",\"toolCallId\":\"call-1\",\"output\":{\"tempC\":21},"
                         + "\"providerMetadata\":{\"openai\":{\"ok\":true}},\"toolMetadata\":{\"group\":\"weather\"}}");
+    }
+
+    @Test
+    @DisplayName("v7 part types and fields serialize exactly")
+    void v7Parts() {
+        assertThat(serializer.serialize(new UiMessagePart.ToolApprovalResponse("appr-1", false)))
+                .isEqualTo("{\"type\":\"tool-approval-response\",\"approvalId\":\"appr-1\",\"approved\":false}");
+        assertThat(serializer.serialize(
+                new UiMessagePart.ToolApprovalResponse("appr-1", true, "trusted", true, Map.of("google", Map.of()))))
+                .isEqualTo("{\"type\":\"tool-approval-response\",\"approvalId\":\"appr-1\",\"approved\":true,"
+                        + "\"reason\":\"trusted\",\"providerExecuted\":true,\"providerMetadata\":{\"google\":{}}}");
+        assertThat(serializer.serialize(
+                new UiMessagePart.ToolApprovalRequest("appr-1", "call-1", "deletes data", false)))
+                .isEqualTo("{\"type\":\"tool-approval-request\",\"approvalId\":\"appr-1\",\"toolCallId\":\"call-1\","
+                        + "\"reason\":\"deletes data\",\"isAutomatic\":false}");
+        assertThat(serializer.serialize(new UiMessagePart.ReasoningFilePart("https://x/y.png", "image/png")))
+                .isEqualTo("{\"type\":\"reasoning-file\",\"url\":\"https://x/y.png\",\"mediaType\":\"image/png\"}");
+        assertThat(serializer.serialize(new UiMessagePart.CustomPart("google.thought", Map.of("google", Map.of("a", 1)))))
+                .isEqualTo("{\"type\":\"custom\",\"kind\":\"google.thought\","
+                        + "\"providerMetadata\":{\"google\":{\"a\":1}}}");
+        assertThat(serializer.serialize(new UiMessagePart.FilePart("https://x/y.png", "image", null, "y.png")))
+                .isEqualTo("{\"type\":\"file\",\"filename\":\"y.png\",\"url\":\"https://x/y.png\",\"mediaType\":\"image\"}");
+    }
+
+    @Test
+    @DisplayName("custom part kind must be <provider>.<provider-type>")
+    void customKindShape() {
+        for (String kind : new String[] {"google", ".thought", "google."}) {
+            assertThatIllegalArgumentException().isThrownBy(() -> new UiMessagePart.CustomPart(kind));
+        }
     }
 
     @Test

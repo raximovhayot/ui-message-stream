@@ -6,6 +6,24 @@ All notable changes to **ui-message-stream** are documented here. The format is 
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-21
+
+AI SDK v7 release. Validated against `ai@7.1.17`. Every part that already existed keeps its wire form,
+and the library does not send the new parts on its own, so v6 clients keep working.
+
+### Added
+
+- **v7 parts:** `ToolApprovalResponse` (`tool-approval-response`), `ReasoningFilePart`
+  (`reasoning-file`) and `CustomPart` (`custom`), with matching `UiMessageStreamWriter` methods
+  `toolApprovalResponse`, `reasoningFile` and `custom`. Only send them to v7 clients.
+- Optional v7 fields: `reason` and `isAutomatic` on `ToolApprovalRequest`, `filename` on `FilePart`.
+  The existing constructors still work.
+
+### Changed
+
+- `MediaResolver.DEFAULT` accepts a bare top-level media type (`image`), which v7 clients may send, and
+  maps it to `image/*`. Such file parts were skipped before.
+
 ## [0.5.0] - 2026-12-18
 
 Spring AI 2.1 compatibility release.

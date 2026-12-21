@@ -19,7 +19,7 @@ public final class PartSerializer {
     /** Sentinel that terminates the stream: the SDK expects a final {@code data: [DONE]} frame. */
     public static final String DONE = "[DONE]";
 
-    /** Required response header name. The SDK is v6 but the stream header value is still {@code v1}. */
+    /** Required response header name. The SDK is v7 but the stream header value is still {@code v1}. */
     public static final String STREAM_HEADER_NAME = "x-vercel-ai-ui-message-stream";
 
     /** Required response header value. */

@@ -33,6 +33,15 @@ class MediaResolverTest {
     }
 
     @Test
+    @DisplayName("a bare top-level media type (allowed by AI SDK v7) becomes a wildcard type")
+    void topLevelMediaType() {
+        Optional<Media> media = MediaResolver.DEFAULT.resolve("https://cdn.example/img", "image");
+
+        assertThat(media).isPresent();
+        assertThat(media.get().getMimeType()).isEqualTo(MimeType.valueOf("image/*"));
+    }
+
+    @Test
     @DisplayName("returns empty for null/blank url or mediaType")
     void emptyForMissingInputs() {
         assertThat(MediaResolver.DEFAULT.resolve(null, "image/png")).isEmpty();

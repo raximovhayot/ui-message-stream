@@ -1,7 +1,7 @@
 package uz.uzinfoweb.uimessagestream.spring;
 
 /**
- * Decides whether a tool call must be approved by a human before it runs — the server half of the v6
+ * Decides whether a tool call must be approved by a human before it runs — the server half of the v7
  * human-in-the-loop tool-approval flow.
  *
  * <p>Consulted by {@link RecordingToolCallingManager} for each tool call the model produces. When it

@@ -20,14 +20,16 @@ public interface MediaResolver {
 
     /**
      * @param url       the file part's {@code url} (may be {@code null}/blank)
-     * @param mediaType the file part's {@code mediaType}, e.g. {@code image/png} (may be {@code null}/blank)
+     * @param mediaType the file part's {@code mediaType}, e.g. {@code image/png}; an AI SDK v7 client may send only the
+     *                  top-level segment, e.g. {@code image} (may be {@code null}/blank)
      * @return the resolved media, or empty if it cannot/should not be resolved
      */
     Optional<Media> resolve(String url, String mediaType);
 
     /**
      * Default resolver: references the {@code url} as a {@link URI} (no bytes are fetched) carrying the
-     * parsed {@code mediaType}. Returns empty when the url is blank, not an absolute {@code http}/
+     * parsed {@code mediaType} (a bare top-level segment such as {@code image} becomes {@code image/*}).
+     * Returns empty when the url is blank, not an absolute {@code http}/
      * {@code https} URL, or the mediaType is missing or not a valid MIME type. Suitable when the
      * model/provider can fetch the URL itself (e.g. a public URL).
      *
@@ -43,7 +45,8 @@ public interface MediaResolver {
         }
         MimeType mimeType;
         try {
-            mimeType = MimeType.valueOf(mediaType.trim());
+            String type = mediaType.trim();
+            mimeType = MimeType.valueOf(type.contains("/") ? type : type + "/*");
         } catch (RuntimeException e) {
             return Optional.empty();
         }

@@ -141,6 +141,14 @@ public final class UiMessageStreamWriter {
         part(new UiMessagePart.ToolApprovalRequest(approvalId, toolCallId));
     }
 
+    /**
+     * Emits {@code tool-approval-response} — the decision on an approval requested earlier in this same
+     * message. Requires an AI SDK v7 client.
+     */
+    public void toolApprovalResponse(String approvalId, boolean approved, String reason) {
+        part(new UiMessagePart.ToolApprovalResponse(approvalId, approved, reason, null, null));
+    }
+
     /** Emits {@code tool-output-denied} — the user denied this tool call. */
     public void toolOutputDenied(String toolCallId) {
         part(new UiMessagePart.ToolOutputDenied(toolCallId));
@@ -159,6 +167,19 @@ public final class UiMessageStreamWriter {
     /** Emits {@code file}. Closes any open text/reasoning block first. */
     public void file(String url, String mediaType) {
         part(new UiMessagePart.FilePart(url, mediaType));
+    }
+
+    /** Emits {@code reasoning-file}. Closes any open text/reasoning block first. Requires an AI SDK v7 client. */
+    public void reasoningFile(String url, String mediaType) {
+        part(new UiMessagePart.ReasoningFilePart(url, mediaType));
+    }
+
+    /**
+     * Emits {@code custom} provider content; {@code kind} is {@code "<provider>.<provider-type>"}. Closes
+     * any open text/reasoning block first. Requires an AI SDK v7 client.
+     */
+    public void custom(String kind, Object providerMetadata) {
+        part(new UiMessagePart.CustomPart(kind, providerMetadata));
     }
 
     /** Emits an {@code error} part. Closes any open text/reasoning block first. */

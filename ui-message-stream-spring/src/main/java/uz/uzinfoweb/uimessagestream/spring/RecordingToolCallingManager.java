@@ -27,7 +27,7 @@ import java.util.UUID;
 
 /**
  * Seam A — a {@link ToolCallingManager} decorator that natively surfaces tool <b>input</b> and
- * <b>output</b>, and implements the v6 human-in-the-loop tool-approval gate.
+ * <b>output</b>, and implements the v7 human-in-the-loop tool-approval gate.
  *
  * <p>By default Spring AI runs the tool-execution loop internally, beneath the
  * {@code chatClientResponse()} stream, so a response mapper never sees a tool's return value. The
