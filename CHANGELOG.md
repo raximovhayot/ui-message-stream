@@ -17,7 +17,8 @@ and the library does not send the new parts on its own, so v6 clients keep worki
   (`reasoning-file`) and `CustomPart` (`custom`), with matching `UiMessageStreamWriter` methods
   `toolApprovalResponse`, `reasoningFile` and `custom`. Only send them to v7 clients.
 - Optional v7 fields: `reason` and `isAutomatic` on `ToolApprovalRequest`, `filename` on `FilePart`.
-  The existing constructors still work.
+  The existing constructors still work and leave them out. Only set them for v7 clients: v6 rejects a
+  chunk with unknown fields.
 
 ### Changed
 

@@ -15,7 +15,8 @@ import java.util.Objects;
  * {@code steering-message} and the {@code reset-step} chunk are not modelled and go through
  * {@link RawPart}. Every part shared with v6 keeps its v6 wire form, so a v6 client keeps working as
  * long as none of the v7-only parts ({@link ToolApprovalResponse}, {@link ReasoningFilePart},
- * {@link CustomPart}) is sent to it. Each record knows its wire
+ * {@link CustomPart}) or v7-only fields ({@code filename} on {@link FilePart}, {@code reason} and
+ * {@code isAutomatic} on {@link ToolApprovalRequest}) is sent to it. Each record knows its wire
  * {@link #type()} and renders its remaining fields, in order, via {@link #body()}.
  * {@link PartSerializer} turns a part into compact JSON with {@code "type"} first and {@code null}
  * fields omitted.

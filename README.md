@@ -30,8 +30,9 @@ Spring AI backend to a `useChat` frontend.
   emitted when set and omitted when not.
   Tool parts default to `dynamic:true` (rendered via the client's generic `dynamic-tool` path).
   Validated against `ai@7.1.17`; pin `ai@^7.0.0`. A v6 client also works as long as you never emit the
-  v7-only chunks (`tool-approval-response`, `reasoning-file`, `custom`): it rejects unknown chunk
-  types. The library itself emits none of them on its own.
+  v7-only chunks (`tool-approval-response`, `reasoning-file`, `custom`) or v7-only fields (`filename` on
+  `file`, `reason` and `isAutomatic` on `tool-approval-request`): it rejects unknown chunk types and
+  unknown fields. The library itself emits none of them on its own.
 - **Forward compatibility** — `UiMessagePart.RawPart(type, body)` emits a chunk type the sealed union
   does not model (it still cannot bypass the writer's text-block lifecycle). Only emit raw types the
   connected client accepts.
